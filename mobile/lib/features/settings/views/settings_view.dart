@@ -255,6 +255,7 @@ class _SettingsViewState extends State<SettingsView> {
                 icon: Icons.info_outline,
                 cs: cs,
                 children: [
+                  _buildAdsDisabledTile(context, cs, text1, text2, adManager),
                   if (AdConfig.enabled && adManager.privacyOptionsRequired)
                     _buildAdPrivacyTile(context, cs, text1, text2),
                   _buildAboutTile(context, cs, text1, text2),
@@ -1018,6 +1019,29 @@ return Padding(
       subtitle: Text(currentLabel, style: TextStyle(color: text2.withValues(alpha: 0.7), fontSize: 12)),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _showLanguageDialog(context, loc, langProv),
+    );
+  }
+
+  Widget _buildAdsDisabledTile(
+    BuildContext context,
+    ColorScheme cs,
+    Color text1,
+    Color text2,
+    AdManager adManager,
+  ) {
+    final loc = AppLocalizations.of(context);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(Icons.block, color: text2),
+      title: Text(loc.adsOffTitle, style: TextStyle(color: text1, fontSize: 15)),
+      subtitle: Text(
+        loc.adsOffSubtitle,
+        style: TextStyle(color: text2, fontSize: 12),
+      ),
+      trailing: Switch(
+        value: AdConfig.userDisabled,
+        onChanged: (value) => adManager.setAdsDisabled(value),
+      ),
     );
   }
 

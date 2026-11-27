@@ -77,6 +77,7 @@ class AdManager extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> initialize() async {
     if (_initialized || _initializing || _disposed) return;
+    await AdConfig.loadUserPreference();
     if (!AdConfig.enabled) {
       _lastError = 'ads_disabled';
       return;
@@ -164,6 +165,36 @@ class AdManager extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
+  /// Turns app advertising off (and back on) for this install. Off disposes
+  /// the banner immediately; nothing is requested while it is off. This is
+  /// separate from the blocker inside the in-app browser, which filters web
+  /// content, and from any build-time `ADMOB_*` flag.
+  Future<void> setAdsDisabled(bool disabled) async {
+    if (AdConfig.userDisabled == disabled) return;
+    await AdConfig.setUserDisabled(disabled);
+    if (disabled) {
+      _bannerStartTimer?.cancel();
+      _retryTimer?.cancel();
+      _banner?.dispose();
+      _banner = null;
+      _bannerLoading = false;
+      _notify();
+      return;
+    }
+    _notify();
+    final placement = _lastPlacement;
+    if (_ready &&
+        _consentGranted &&
+        placement != null &&
+        _bannerWidth != null) {
+      await ensureBanner(
+        placement: placement,
+        width: _bannerWidth!,
+        downloadsActive: _lastDownloadsActive,
+      );
+    }
+  }
+
   /// Requests the single shared banner once and reuses it across approved tabs.
   /// A rebuild, tab change or normal navigation never issues another request.
   Future<void> ensureBanner({
@@ -172,6 +203,7 @@ class AdManager extends ChangeNotifier with WidgetsBindingObserver {
     bool downloadsActive = false,
   }) async {
     if (_disposed || width <= 0) return;
+    if (!AdConfig.enabled) return;
     _lastPlacement = placement;
     _lastDownloadsActive = downloadsActive;
     _bannerWidth = width;

@@ -244,21 +244,31 @@ class _BrowserViewState extends State<BrowserView>
   }
 
   /// Network half of the blocker. A blocked host never receives the request:
-  /// Chromium gets an empty 204 response instead.
+  /// Chromium gets an empty 204 response instead. The decision (host, kind,
+  /// layer, rule) is recorded for the diagnostic panel.
   Future<WebResourceResponse?> _interceptRequest(
     InAppWebViewController controller,
     WebResourceRequest request,
   ) async {
     final blocker = BrowserBlockerService.instance;
-    final url = request.url.toString();
-    if (!blocker.isBlockedUrl(url)) return null;
-    blocker.reportBlocked();
+    final isMainFrame = request.isForMainFrame ?? false;
+    final decision = blocker.decide(
+      request.url.toString(),
+      isMainFrame: isMainFrame,
+      kind: BrowserBlockerService.kindFromHeaders(
+        request.headers ?? const <String, String>{},
+        isMainFrame: isMainFrame,
+      ),
+      pageHost: Uri.tryParse(_currentUrl ?? '')?.host,
+    );
+    blocker.reportDecision(decision);
+    if (!decision.blocked) return null;
     return WebResourceResponse(
       contentType: 'text/plain',
       contentEncoding: 'utf-8',
       data: Uint8List(0),
       statusCode: 204,
-      reasonPhrase: 'Blocked by VibeGrab',
+      reasonPhrase: 'Blocked by VibeGrab (${decision.rule ?? decision.layer.name})',
     );
   }
 
@@ -290,10 +300,15 @@ class _BrowserViewState extends State<BrowserView>
       return NavigationActionPolicy.CANCEL;
     }
     // Top-level navigation to a known ad host never opens a page.
-    if (BrowserBlockerService.instance.isBlockedUrl(url)) {
-      BrowserBlockerService.instance.reportBlocked();
-      return NavigationActionPolicy.CANCEL;
-    }
+    final blocker = BrowserBlockerService.instance;
+    final decision = blocker.decide(
+      url,
+      isMainFrame: true,
+      kind: ResourceKind.document,
+      pageHost: Uri.tryParse(_currentUrl ?? '')?.host,
+    );
+    blocker.reportDecision(decision);
+    if (decision.blocked) return NavigationActionPolicy.CANCEL;
     return NavigationActionPolicy.ALLOW;
   }
 
@@ -833,7 +848,8 @@ class _BrowserViewState extends State<BrowserView>
             return SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                child: Column(
+                child: SingleChildScrollView(
+                  child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -871,6 +887,57 @@ class _BrowserViewState extends State<BrowserView>
                     Text(
                       '${loc.browserBlockerBlockedCount}: ${blocker.blockedCount}',
                       style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                    ),
+                    const SizedBox(height: 4),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: blocker.strict,
+                      title: Text(loc.browserBlockerStrict,
+                          style: const TextStyle(fontSize: 13)),
+                      subtitle: Text(
+                        loc.browserBlockerStrictHint,
+                        style: TextStyle(
+                            color: cs.onSurfaceVariant, fontSize: 11),
+                      ),
+                      onChanged: (v) async {
+                        await blocker.setStrict(v);
+                        await _refreshUserScripts();
+                        await _injectBlocker(force: true);
+                      },
+                    ),
+                    const SizedBox(height: 4),
+                    ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: EdgeInsets.zero,
+                      title: Text(
+                        loc.browserBlockerDiagnostics,
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: cs.surfaceContainerHighest
+                                .withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: SelectableText(
+                            blocker.diagnosticsReport(limit: 25),
+                            style: const TextStyle(
+                                fontSize: 10, fontFamily: 'monospace'),
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: blocker.clearDiagnostics,
+                            child: Text(loc.browserBlockerClearDiagnostics),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     if (host.isNotEmpty)
@@ -917,6 +984,7 @@ class _BrowserViewState extends State<BrowserView>
                       ),
                   ],
                 ),
+                  ),
               ),
             );
           },

@@ -214,6 +214,37 @@ class LocalDownloadService {
       );
     }
 
+    // 0) Signed media URL produced by the analyser (YouTube device manifest,
+    //    TikTok CDN, …). For YouTube this is the ONLY route that works: the
+    //    provider blocks the datacenter IP of the relay, so `/api/fetch`
+    //    answers `source_unavailable` even though the phone can download the
+    //    exact same URL. A 403 (expired signature) falls through to the relay.
+    final signedRaw = (task.directUrl ?? '').trim();
+    final signedUri = signedRaw.isEmpty ? null : Uri.tryParse(signedRaw);
+    final backendHost = Uri.tryParse(ApiConfig.baseUrl)?.host;
+    if (signedUri != null &&
+        signedUri.hasScheme &&
+        signedUri.host.isNotEmpty &&
+        signedUri.host != backendHost) {
+      _log('SIGNED: ${signedUri.host}${signedUri.path} ext=$ext');
+      onStep(const DownloadStep('connecting', 'Connecting to server...'));
+      onStep(const DownloadStep('downloading', 'Downloading...'));
+      final signed = await _downloadViaHttpClient(
+        url: signedUri,
+        filePath: filePath,
+        totalBytes: task.totalBytes ?? 0,
+        onProgress: onProgress,
+        task: task,
+        headers: _headersFor(signedUri),
+        responseTimeout: const Duration(seconds: 60),
+        operation: 'signed',
+      );
+      if (signed.status == DownloadStatus.completed) return signed;
+      if (!_retriableErrors.contains(signed.errorCode)) return signed;
+      _log('SIGNED failed (${signed.errorCode}); falling back to relay');
+      await _deleteIfExists(signed.filePath);
+    }
+
     final fetchUri = Uri.tryParse(
       '${ApiConfig.baseUrl}/api/fetch'
       '?url=${Uri.encodeQueryComponent(task.url)}'

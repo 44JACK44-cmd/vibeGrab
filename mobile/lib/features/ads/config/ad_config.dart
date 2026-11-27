@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Publicidad de VibeGrab.
 ///
@@ -20,6 +21,32 @@ class AdConfig {
     'ADMOB_ENABLED',
     defaultValue: false,
   );
+
+  /// User's own choice, independent of the build-time flag. When true no ad
+  /// is requested and nothing is rendered. Persisted by [setUserDisabled].
+  static bool _userDisabled = false;
+  static bool get userDisabled => _userDisabled;
+
+  static const _userDisabledKey = 'vibegrab_app_ads_disabled';
+
+  /// Reads the persisted user choice. Called once during app start.
+  static Future<void> loadUserPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _userDisabled = prefs.getBool(_userDisabledKey) ?? false;
+    } catch (_) {
+      _userDisabled = false;
+    }
+  }
+
+  /// Turns app advertising on/off for this install.
+  static Future<void> setUserDisabled(bool value) async {
+    _userDisabled = value;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_userDisabledKey, value);
+    } catch (_) {}
+  }
   static const String _bannerUnitId = String.fromEnvironment('ADMOB_BANNER_ID');
   static const String _interstitialUnitId = String.fromEnvironment(
     'ADMOB_INTERSTITIAL_ID',
@@ -32,6 +59,7 @@ class AdConfig {
   /// En debug se usan los anuncios de prueba. En release hace falta activar
   /// explícitamente el proveedor y aportar un bloque de anuncios real.
   static bool get enabled {
+    if (_userDisabled) return false;
     if (kDebugMode) return true;
     return _enabledFlag && _bannerUnitId.isNotEmpty;
   }

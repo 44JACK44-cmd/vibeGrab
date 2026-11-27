@@ -555,6 +555,11 @@ class AppLocalizations {
   String get browserBlockerAllowSite => _get('browserBlockerAllowSite');
   String get browserBlockerExceptions => _get('browserBlockerExceptions');
   String get browserBlockerBlockedCount => _get('browserBlockerBlockedCount');
+  String get browserBlockerStrict => _get('browserBlockerStrict');
+  String get browserBlockerStrictHint => _get('browserBlockerStrictHint');
+  String get browserBlockerDiagnostics => _get('browserBlockerDiagnostics');
+  String get browserBlockerClearDiagnostics =>
+      _get('browserBlockerClearDiagnostics');
   String get browserBlockerNoExceptions => _get('browserBlockerNoExceptions');
   String get playerStyleClassic => _get('playerStyleClassic');
   String get playerStyleClassicDesc => _get('playerStyleClassicDesc');
@@ -649,6 +654,8 @@ class AppLocalizations {
   String get netDirect => _get('netDirect');
 
   String get adLabel => _get('adLabel');
+  String get adsOffTitle => _get('adsOffTitle');
+  String get adsOffSubtitle => _get('adsOffSubtitle');
   String get adPrivacyTitle => _get('adPrivacyTitle');
   String get adPrivacyHint => _get('adPrivacyHint');
   String get adPrivacyUpdated => _get('adPrivacyUpdated');
